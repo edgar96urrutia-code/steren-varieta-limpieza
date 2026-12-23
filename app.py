@@ -2,11 +2,12 @@
 import streamlit as st
 import sqlite3
 import pandas as pd
+import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 # ==========================================
-# CONFIGURACIÓN GENERAL
+# CONFIGURACIÓN
 # ==========================================
 
 st.set_page_config(
@@ -16,24 +17,37 @@ st.set_page_config(
 )
 
 DB_NAME = "limpieza_varieta.db"
+ZONA = ZoneInfo("America/Guatemala")
 TIENDA = "STEREN VARIETA"
-ASESORES = [
-    "Asesor 1",
-    "Asesor 2",
-    "Asesor 3",
-    "Asesor 4"
+
+# Calendario semanal
+RESPONSABLES = {
+    0: ["Alexander"],
+    1: ["Doña Lubia"],
+    2: ["Mariel"],
+    3: ["Doña Lubia"],
+    4: ["Helen"],
+    5: ["Doña Lubia", "Edgar"],
+    6: ["Juan"]
+}
+
+DIAS = [
+    "Lunes", "Martes", "Miércoles", "Jueves",
+    "Viernes", "Sábado", "Domingo"
 ]
 
-ACTIVIDADES = [
-    "Limpieza de mostradores y superficies",
-    "Limpieza y organización de productos",
-    "Limpieza de vitrinas y exhibidores",
-    "Limpieza de equipos de demostración",
-    "Organización de bodega y espacios de trabajo",
-    "Limpieza de pisos",
-    "Limpieza de caja y área de atención",
-    "Revisión general de orden y presentación"
-]
+ACTIVIDADES = {
+    "PISO DE VENTA": [
+        "Pasar mopa",
+        "Trapear",
+        "Sacar bolsas de basura"
+    ],
+    "BODEGA": [
+        "Sacar bolsas de basura",
+        "Limpiar microondas",
+        "Limpiar mesa"
+    ]
+}
 
 # ==========================================
 # BASE DE DATOS
@@ -53,157 +67,231 @@ def crear_tabla():
                 hora TEXT,
                 actividades TEXT,
                 observaciones TEXT,
-                estado TEXT
+                estado TEXT,
+                UNIQUE(asesor, fecha)
             )
         """)
 
 crear_tabla()
 
 # ==========================================
-# ESTILOS
+# FECHA Y RESPONSABLES
+# ==========================================
+
+ahora = datetime.now(ZONA)
+fecha_hoy = ahora.strftime("%Y-%m-%d")
+dia_numero = ahora.weekday()
+dia_nombre = DIAS[dia_numero]
+
+responsables_hoy = RESPONSABLES[dia_numero]
+
+# ==========================================
+# DISEÑO
 # ==========================================
 
 st.markdown("""
 <style>
-    .stApp {
-        background-color: #f5f6f8;
-    }
-    .titulo {
-        background: #171717;
-        padding: 22px;
-        border-radius: 12px;
-        margin-bottom: 20px;
-    }
-    .titulo h1 {
-        color: white;
-        margin: 0;
-    }
-    .titulo span {
-        color: #ff7900;
-        font-weight: bold;
-    }
-    div.stButton > button[kind="primary"] {
-        background-color: #ff7900;
-        border-color: #ff7900;
-        color: white;
-        font-weight: bold;
-    }
+.stApp {
+    background-color: #f4f6f8;
+}
+.titulo {
+    background: #171717;
+    padding: 25px;
+    border-radius: 14px;
+    margin-bottom: 20px;
+}
+.titulo h1 {
+    color: white;
+    margin: 0;
+    font-size: 32px;
+}
+.titulo span {
+    color: #00a5d9;
+}
+.titulo p {
+    color: white;
+    margin-bottom: 0;
+}
+.seccion {
+    background: #087fae;
+    color: white;
+    padding: 10px 15px;
+    border-radius: 8px;
+    font-weight: bold;
+}
+div.stButton > button[kind="primary"],
+div.stFormSubmitButton > button {
+    background-color: #0789bd;
+    color: white;
+    border-radius: 8px;
+    font-weight: bold;
+}
 </style>
 """, unsafe_allow_html=True)
-
-# ==========================================
-# ENCABEZADO
-# ==========================================
 
 st.markdown("""
 <div class="titulo">
     <h1>STEREN <span>VARIETA</span></h1>
-    <p style="color:white;margin-bottom:0;">
-        CONTROL DIARIO DE LIMPIEZA
-    </p>
+    <p>PLAN Y CONTROL DIARIO DE LIMPIEZA</p>
 </div>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# MENÚ
-# ==========================================
+st.sidebar.title("🧹 STEREN VARIETA")
 
 seccion = st.sidebar.radio(
     "MENÚ PRINCIPAL",
-    ["Registrar limpieza", "Panel de supervisión", "Historial"]
+    [
+        "Registrar limpieza",
+        "Panel de supervisión",
+        "Historial",
+        "Plan semanal"
+    ]
 )
 
 st.sidebar.markdown("---")
-st.sidebar.write("🧹 Sistema de limpieza")
-st.sidebar.write("Tienda: STEREN VARIETA")
+st.sidebar.write(f"📅 {ahora.strftime('%d/%m/%Y')}")
+st.sidebar.write(f"📍 {TIENDA}")
 
 # ==========================================
-# REGISTRO DE LIMPIEZA
+# CONSULTAS
+# ==========================================
+
+def obtener_registros(fecha=None):
+    with conectar() as conn:
+        if fecha:
+            return pd.read_sql_query(
+                "SELECT * FROM limpiezas WHERE fecha = ?",
+                conn,
+                params=(fecha,)
+            )
+        return pd.read_sql_query(
+            "SELECT * FROM limpiezas ORDER BY fecha DESC, hora DESC",
+            conn
+        )
+
+# ==========================================
+# REGISTRO INDIVIDUAL
 # ==========================================
 
 if seccion == "Registrar limpieza":
 
-    st.subheader("🧹 Registro diario")
-    st.write("Selecciona tu nombre y completa todas las actividades.")
+    st.subheader("🧹 Registro de limpieza diaria")
+
+    st.info(
+        f"Hoy es {dia_nombre}, "
+        f"{ahora.strftime('%d/%m/%Y')}"
+    )
+
+    st.markdown("### Responsables asignados")
+
+    for responsable in responsables_hoy:
+        st.write(f"👤 **{responsable}**")
+
+    st.markdown("---")
 
     asesor = st.selectbox(
         "Selecciona tu nombre",
-        ASESORES
+        responsables_hoy
     )
 
-    ahora = datetime.now(ZoneInfo("America/Guatemala"))
-    fecha_hoy = ahora.strftime("%Y-%m-%d")
+    registros_hoy = obtener_registros(fecha_hoy)
 
-    st.info(f"📅 Fecha de registro: {ahora.strftime('%d/%m/%Y')}")
+    ya_registro = (
+        not registros_hoy.empty
+        and asesor in registros_hoy["asesor"].values
+    )
 
-    st.markdown("### Checklist de limpieza")
+    if ya_registro:
+        fila = registros_hoy[
+            registros_hoy["asesor"] == asesor
+        ].iloc[0]
 
-    with st.form("formulario_limpieza"):
-
-        completadas = []
-
-        for i, actividad in enumerate(ACTIVIDADES):
-            valor = st.checkbox(
-                actividad,
-                key=f"actividad_{i}"
-            )
-            completadas.append(valor)
-
-        st.markdown("---")
-
-        observaciones = st.text_area(
-            "Observaciones (opcional)",
-            placeholder="Escribe aquí cualquier detalle..."
+        st.success(
+            f"✅ {asesor}, tu limpieza ya fue registrada "
+            f"a las {fila['hora']}."
         )
+        st.info("Tu registro individual ya está guardado.")
 
-        enviar = st.form_submit_button(
-            "✅ FINALIZAR Y REGISTRAR LIMPIEZA",
-            use_container_width=True,
-            type="primary"
-        )
+    else:
 
-        if enviar:
+        st.markdown("### Checklist de actividades")
 
-            if not all(completadas):
-                st.error(
-                    "Debes completar todas las actividades antes de registrar."
+        with st.form("formulario_limpieza"):
+
+            respuestas = {}
+
+            for categoria, actividades in ACTIVIDADES.items():
+
+                st.markdown(
+                    f'<div class="seccion">{categoria}</div>',
+                    unsafe_allow_html=True
                 )
 
-            else:
-                hora = ahora.strftime("%H:%M:%S")
-                actividades_texto = " | ".join(ACTIVIDADES)
+                for i, actividad in enumerate(actividades):
+                    respuestas[actividad] = st.checkbox(
+                        actividad,
+                        key=f"{asesor}_{categoria}_{i}"
+                    )
 
-                with conectar() as conn:
-                    existente = conn.execute("""
-                        SELECT id FROM limpiezas
-                        WHERE asesor = ? AND fecha = ?
-                    """, (asesor, fecha_hoy)).fetchone()
+            st.markdown("---")
 
-                    if existente:
-                        st.warning(
-                            "Este asesor ya registró su limpieza de hoy."
-                        )
-                    else:
-                        conn.execute("""
-                            INSERT INTO limpiezas
-                            (tienda, asesor, fecha, hora,
-                             actividades, observaciones, estado)
-                            VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """, (
-                            TIENDA,
-                            asesor,
-                            fecha_hoy,
-                            hora,
-                            actividades_texto,
-                            observaciones,
-                            "Completada"
-                        ))
+            observaciones = st.text_area(
+                "Observaciones (opcional)",
+                placeholder="Escribe alguna novedad..."
+            )
+
+            enviar = st.form_submit_button(
+                "✅ FINALIZAR MI LIMPIEZA",
+                use_container_width=True
+            )
+
+            if enviar:
+
+                if not all(respuestas.values()):
+                    st.error(
+                        "Debes completar todas las actividades "
+                        "antes de enviar tu registro."
+                    )
+
+                else:
+                    hora_registro = datetime.now(ZONA).strftime(
+                        "%H:%M:%S"
+                    )
+
+                    actividades_json = json.dumps(
+                        list(respuestas.keys()),
+                        ensure_ascii=False
+                    )
+
+                    try:
+                        with conectar() as conn:
+                            conn.execute("""
+                                INSERT INTO limpiezas
+                                (tienda, asesor, fecha, hora,
+                                 actividades, observaciones, estado)
+                                VALUES (?, ?, ?, ?, ?, ?, ?)
+                            """, (
+                                TIENDA,
+                                asesor,
+                                fecha_hoy,
+                                hora_registro,
+                                actividades_json,
+                                observaciones,
+                                "Completada"
+                            ))
 
                         st.success(
-                            f"¡Excelente {asesor}! "
-                            "Tu limpieza quedó registrada correctamente."
+                            f"¡Excelente, {asesor}! "
+                            "Tu limpieza quedó registrada."
                         )
                         st.balloons()
+                        st.rerun()
+
+                    except sqlite3.IntegrityError:
+                        st.error(
+                            "Ya existe un registro de limpieza "
+                            "para este asesor y fecha."
+                        )
 
 # ==========================================
 # PANEL DE SUPERVISIÓN
@@ -212,49 +300,68 @@ if seccion == "Registrar limpieza":
 elif seccion == "Panel de supervisión":
 
     st.subheader("📊 Panel de supervisión")
-    st.caption("Resumen de cumplimiento de STEREN VARIETA")
+    st.caption("Cumplimiento diario - STEREN VARIETA")
 
-    hoy = datetime.now(
-        ZoneInfo("America/Guatemala")
-    ).strftime("%Y-%m-%d")
+    df = obtener_registros(fecha_hoy)
 
-    with conectar() as conn:
-        df = pd.read_sql_query(
-            "SELECT * FROM limpiezas WHERE fecha = ?",
-            conn,
-            params=(hoy,)
-        )
+    realizadas = (
+        df["asesor"].nunique() if not df.empty else 0
+    )
 
-    total = len(ASESORES)
-    realizadas = df["asesor"].nunique() if not df.empty else 0
-    pendientes = max(total - realizadas, 0)
-    porcentaje = (realizadas / total * 100) if total else 0
+    total = len(responsables_hoy)
+    pendientes = total - realizadas
+    porcentaje = realizadas / total if total else 0
 
     c1, c2, c3 = st.columns(3)
 
-    c1.metric("Asesores", total)
+    c1.metric("Responsables del día", total)
     c2.metric("Limpiezas completadas", realizadas)
     c3.metric("Pendientes", pendientes)
 
-    st.progress(porcentaje / 100)
-    st.write(f"**Cumplimiento diario: {porcentaje:.1f}%**")
+    st.progress(porcentaje)
+
+    st.write(
+        f"**Cumplimiento: {porcentaje * 100:.1f}%**"
+    )
 
     st.markdown("---")
-    st.markdown("### Estado de los asesores")
+    st.markdown("### Estado por responsable")
 
-    for asesor in ASESORES:
-        registro = (
-            not df.empty and
-            asesor in df["asesor"].values
+    for persona in responsables_hoy:
+
+        if not df.empty and persona in df["asesor"].values:
+
+            fila = df[df["asesor"] == persona].iloc[0]
+
+            st.success(
+                f"✅ {persona} — Completada "
+                f"a las {fila['hora']}"
+            )
+
+        else:
+            st.warning(f"⏳ {persona} — Pendiente")
+
+    st.markdown("---")
+    st.markdown("### Resumen semanal")
+
+    df_semana = obtener_registros()
+
+    if not df_semana.empty:
+        df_semana["fecha"] = pd.to_datetime(
+            df_semana["fecha"]
         )
 
-        if registro:
-            fila = df[df["asesor"] == asesor].iloc[0]
-            st.success(
-                f"✅ {asesor} — Completada a las {fila['hora']}"
-            )
-        else:
-            st.warning(f"⏳ {asesor} — Pendiente")
+        inicio_semana = (
+            ahora.date() - pd.Timedelta(days=dia_numero)
+        )
+
+        df_semana = df_semana[
+            df_semana["fecha"].dt.date >= inicio_semana
+        ]
+
+        st.write(
+            f"Registros de la semana: **{len(df_semana)}**"
+        )
 
 # ==========================================
 # HISTORIAL
@@ -264,50 +371,79 @@ elif seccion == "Historial":
 
     st.subheader("📋 Historial de limpiezas")
 
-    with conectar() as conn:
-        df = pd.read_sql_query(
-            "SELECT * FROM limpiezas ORDER BY fecha DESC, hora DESC",
-            conn
-        )
+    df = obtener_registros()
 
     if df.empty:
         st.info("Todavía no existen registros.")
+
     else:
 
-        df["fecha"] = pd.to_datetime(df["fecha"]).dt.date
+        fechas = sorted(df["fecha"].unique(), reverse=True)
 
-        fecha_inicio = st.date_input(
-            "Desde",
-            value=df["fecha"].min()
+        fecha_seleccionada = st.selectbox(
+            "Filtrar por fecha",
+            ["Todas"] + list(fechas)
         )
 
-        fecha_fin = st.date_input(
-            "Hasta",
-            value=df["fecha"].max()
+        if fecha_seleccionada != "Todas":
+            df = df[df["fecha"] == fecha_seleccionada]
+
+        asesor_seleccionado = st.selectbox(
+            "Filtrar por asesor",
+            ["Todos"] + sorted(df["asesor"].unique().tolist())
         )
 
-        filtrado = df[
-            (df["fecha"] >= fecha_inicio) &
-            (df["fecha"] <= fecha_fin)
-        ]
+        if asesor_seleccionado != "Todos":
+            df = df[df["asesor"] == asesor_seleccionado]
 
         st.dataframe(
-            filtrado[
-                ["tienda", "asesor", "fecha", "hora",
-                 "estado", "observaciones"]
+            df[
+                [
+                    "tienda",
+                    "asesor",
+                    "fecha",
+                    "hora",
+                    "estado",
+                    "observaciones"
+                ]
             ],
             use_container_width=True,
             hide_index=True
         )
 
-        csv = filtrado.to_csv(index=False).encode("utf-8-sig")
+        csv = df.to_csv(index=False).encode("utf-8-sig")
 
         st.download_button(
-            "📥 Descargar reporte CSV para Excel",
+            "📥 Descargar reporte para Excel",
             data=csv,
-            file_name="reporte_limpieza_varieta.csv",
+            file_name="limpieza_steren_varieta.csv",
             mime="text/csv"
         )
 
+# ==========================================
+# PLAN SEMANAL
+# ==========================================
+
+elif seccion == "Plan semanal":
+
+    st.subheader("📅 Plan semanal de limpieza")
+
+    for numero, dia in enumerate(DIAS):
+
+        responsables = RESPONSABLES[numero]
+
+        with st.container(border=True):
+
+            st.markdown(f"### {dia}")
+
+            for persona in responsables:
+                st.write(f"👤 {persona}")
+
+            if numero == dia_numero:
+                st.caption("📍 Día actual")
+
 st.markdown("---")
-st.caption("STEREN VARIETA | Control interno de limpieza")
+
+st.caption(
+    "STEREN VARIETA | Orden, limpieza y compromiso con nuestra tienda."
+)
